@@ -24,6 +24,16 @@ import (
 // Group is the API Group for the Event API.
 const Group = "event.toolkit.fluxcd.io"
 
+// MetadataAnnotation is the annotation key that can be set on Flux objects
+// to compute custom event metadata from the object itself. Its value is a
+// CEL expression that has access to the involved object as the variable
+// `obj` and to the related object (if any) as the variable `rel`, and must
+// return a map whose keys and values are strings. Each entry of the returned
+// map is added to the event metadata as if it had been specified as a
+// static annotation prefixed with the Event API Group, i.e.
+// `event.toolkit.fluxcd.io/<key>: <value>`.
+const MetadataAnnotation = Group + "/metadata"
+
 // These constants define valid event severity values.
 const (
 	// EventSeverityTrace represents a trace event, usually

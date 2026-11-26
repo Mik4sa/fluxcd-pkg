@@ -489,6 +489,115 @@ func TestExpression_EvaluateStringSlice(t *testing.T) {
 	}
 }
 
+func TestExpression_EvaluateStringMap(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		expr   string
+		opts   []cel.Option
+		data   map[string]any
+		result map[string]string
+		err    string
+	}{
+		{
+			name: "non-existent field",
+			expr: "foo",
+			data: map[string]any{},
+			err:  "failed to evaluate the CEL expression 'foo': no such attribute(s): foo",
+		},
+		{
+			name:   "string map literal",
+			expr:   "{'key1': 'value1', 'key2': 'value2'}",
+			data:   map[string]any{},
+			result: map[string]string{"key1": "value1", "key2": "value2"},
+		},
+		{
+			name:   "empty map literal",
+			expr:   "{}",
+			data:   map[string]any{},
+			result: map[string]string{},
+		},
+		{
+			name:   "map with dyn values that are all strings",
+			expr:   "{'tag': foo.tag, 'digest': foo.digest}",
+			data:   map[string]any{"foo": map[string]any{"tag": "6.5.0", "digest": "sha256:abc", "count": int64(1)}},
+			result: map[string]string{"tag": "6.5.0", "digest": "sha256:abc"},
+		},
+		{
+			name:   "map field",
+			expr:   "foo",
+			data:   map[string]any{"foo": map[string]any{"a": "b"}},
+			result: map[string]string{"a": "b"},
+		},
+		{
+			name: "map with non-string value",
+			expr: "{'count': foo.count}",
+			data: map[string]any{"foo": map[string]any{"count": int64(1)}},
+			err:  "failed to evaluate CEL expression '{'count': foo.count}' as map[string]string",
+		},
+		{
+			name: "map with non-string key",
+			expr: "{1: 'one'}",
+			data: map[string]any{},
+			err:  "failed to evaluate CEL expression '{1: 'one'}' as map[string]string",
+		},
+		{
+			name: "non-map result",
+			expr: "'not-a-map'",
+			data: map[string]any{},
+			err:  "failed to evaluate CEL expression ''not-a-map'' as map[string]string",
+		},
+		{
+			name: "map built from a list with lists.range and transformMapEntry",
+			expr: `lists.range(foo.items.size()).transformMapEntry(i, n,
+				{"tag" + string(n): foo.items[n].tag})`,
+			data: map[string]any{"foo": map[string]any{"items": []any{
+				map[string]any{"tag": "1.0.0"},
+				map[string]any{"tag": "2.0.0"},
+			}}},
+			result: map[string]string{"tag0": "1.0.0", "tag1": "2.0.0"},
+		},
+		{
+			name: "map built from a list with transformMapEntry returning multiple entries",
+			expr: `foo.items.transformMapEntry(i, item,
+				{"tag" + string(i): item.tag, "digest" + string(i): item.digest})`,
+			data: map[string]any{"foo": map[string]any{"items": []any{
+				map[string]any{"tag": "1.0.0", "digest": "sha256:1"},
+				map[string]any{"tag": "2.0.0", "digest": "sha256:2"},
+			}}},
+			result: map[string]string{
+				"tag0": "1.0.0", "digest0": "sha256:1",
+				"tag1": "2.0.0", "digest1": "sha256:2",
+			},
+		},
+		{
+			name:   "compiled expression returning string map",
+			expr:   "{'name': foo.metadata.name}",
+			opts:   []cel.Option{cel.WithCompile(), cel.WithStructVariables("foo")},
+			data:   map[string]any{"foo": map[string]any{"metadata": map[string]any{"name": "podinfo"}}},
+			result: map[string]string{"name": "podinfo"},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			g := NewWithT(t)
+
+			e, err := cel.NewExpression(tt.expr, tt.opts...)
+			g.Expect(err).NotTo(HaveOccurred())
+
+			result, err := e.EvaluateStringMap(context.Background(), tt.data)
+
+			if tt.err != "" {
+				g.Expect(err).To(HaveOccurred())
+				g.Expect(err.Error()).To(ContainSubstring(tt.err))
+			} else {
+				g.Expect(err).NotTo(HaveOccurred())
+				g.Expect(result).To(Equal(tt.result))
+			}
+		})
+	}
+}
+
 func TestExpression_Evaluate(t *testing.T) {
 	for _, tt := range []struct {
 		name   string

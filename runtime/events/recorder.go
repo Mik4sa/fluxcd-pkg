@@ -337,6 +337,13 @@ func (r *recorder) AnnotatedEventf(
 	// Add object info in the logger.
 	log := r.log.WithValues("name", ref.Name, "namespace", ref.Namespace, "reconciler kind", ref.Kind)
 
+	// Add custom metadata computed from the object with the CEL expression
+	// specified in the metadata annotation, if any.
+	if err := addMetadataFromExpression(context.Background(), annotations,
+		object, related, ref.APIVersion, ref.Kind); err != nil {
+		log.Error(err, "failed to add custom event metadata")
+	}
+
 	// Log the event if in trace mode.
 	if log.GetSink().Enabled(logger.TraceLevel) {
 		msg := fmt.Sprintf(messageFmt, args...)

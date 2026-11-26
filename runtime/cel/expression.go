@@ -96,6 +96,8 @@ func NewExpression(expr string, opts ...Option) (*Expression, error) {
 		ext.Strings(),
 		ext.Sets(),
 		ext.Encoders(),
+		ext.Lists(),
+		ext.TwoVarComprehensions(),
 	}, o.variables...)
 
 	env, err := cel.NewEnv(envOpts...)
@@ -190,6 +192,26 @@ func (e *Expression) EvaluateStringSlice(ctx context.Context, data map[string]an
 	result, ok := v.([]string)
 	if !ok {
 		return nil, fmt.Errorf("failed to type-assert CEL expression result as []string: '%s'", e.expr)
+	}
+	return result, nil
+}
+
+// EvaluateStringMap evaluates the expression with the given data and returns
+// the result as map[string]string. The expression must return a map whose
+// keys and values are all strings, e.g. map(string, string), or map(string, dyn)
+// where all the values are strings.
+func (e *Expression) EvaluateStringMap(ctx context.Context, data map[string]any) (map[string]string, error) {
+	val, _, err := e.prog.ContextEval(ctx, data)
+	if err != nil {
+		return nil, fmt.Errorf("failed to evaluate the CEL expression '%s': %w", e.expr, err)
+	}
+	v, err := val.ConvertToNative(reflect.TypeFor[map[string]string]())
+	if err != nil {
+		return nil, fmt.Errorf("failed to evaluate CEL expression '%s' as map[string]string: %w", e.expr, err)
+	}
+	result, ok := v.(map[string]string)
+	if !ok {
+		return nil, fmt.Errorf("failed to type-assert CEL expression result as map[string]string: '%s'", e.expr)
 	}
 	return result, nil
 }

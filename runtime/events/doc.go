@@ -16,6 +16,29 @@ limitations under the License.
 
 // Package events provides a Recorder and additional helpers to record Kubernetes Events on an external HTTP endpoint.
 //
+// # Custom event metadata
+//
+// The Recorder adds to the event metadata all the annotations of the involved
+// object that are prefixed with the Event API Group, i.e.
+// `event.toolkit.fluxcd.io/` (see RFC-0008).
+//
+// In addition, the annotation `event.toolkit.fluxcd.io/metadata` can be set
+// on the involved object with a CEL expression that computes custom metadata
+// from the object itself. The involved object is available in the expression
+// as the variable `obj` and the related object (if any) as the variable `rel`.
+// The expression must return a map whose keys and values are strings. Each
+// entry of the returned map is added to the event metadata as if it had been
+// specified as an annotation prefixed with the Event API Group. Entries do not
+// overwrite metadata keys that are already present. If the expression fails,
+// the error is logged and the event is recorded without the computed metadata.
+// For example:
+//
+//	metadata:
+//	  annotations:
+//	    event.toolkit.fluxcd.io/metadata: |
+//	      obj.status.exportedInputs.transformMapEntry(i, input,
+//	        {"tag" + string(i): input.tag, "digest" + string(i): input.digest})
+//
 // # Testing
 //
 // Controllers that embed the Recorder can test the events they emit using the
